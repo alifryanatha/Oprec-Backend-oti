@@ -106,6 +106,8 @@ func ValidationError(c *gin.Context, err error) {
 				details[field] = "format email tidak valid"
 			case "min":
 				details[field] = fmt.Sprintf("minimal %s karakter", fe.Param())
+			case "max":
+				details[field] = fmt.Sprintf("maksimal %s karakter", fe.Param())
 			case "oneof":
 				details[field] = fmt.Sprintf("harus salah satu dari: %s", strings.ReplaceAll(fe.Param(), " ", ", "))
 			default:

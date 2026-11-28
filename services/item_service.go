@@ -84,6 +84,10 @@ func (s *ItemService) Update(itemID, userID uint, role string, input models.Upda
 		return nil, response.Forbidden("tidak punya akses ke item milik user lain")
 	}
 
+	if strings.TrimSpace(input.Title) == "" && strings.TrimSpace(input.Description) == "" && input.Status == "" {
+		return nil, response.BadRequest("minimal satu field harus diisi untuk update")
+	}
+
 	if trimmedTitle := strings.TrimSpace(input.Title); trimmedTitle != "" {
 		item.Title = trimmedTitle
 	}

@@ -24,9 +24,9 @@ type Item struct {
 }
 
 type RegisterInput struct {
-	Name     string `json:"name" binding:"required"`
-	Email    string `json:"email" binding:"required,email"`
-	Password string `json:"password" binding:"required,min=6"`
+	Name     string `json:"name" binding:"required,max=100"`
+	Email    string `json:"email" binding:"required,email,max=255"`
+	Password string `json:"password" binding:"required,min=6,max=72"`
 }
 
 type LoginInput struct {
@@ -35,13 +35,13 @@ type LoginInput struct {
 }
 
 type CreateItemInput struct {
-	Title       string `json:"title" binding:"required"`
-	Description string `json:"description"`
+	Title       string `json:"title" binding:"required,max=150"`
+	Description string `json:"description" binding:"max=1000"`
 	Status      string `json:"status" binding:"omitempty,oneof=pending on_progress done"`
 }
 
 type UpdateItemInput struct {
-	Title       string `json:"title"`
-	Description string `json:"description"`
+	Title       string `json:"title" binding:"max=150"`
+	Description string `json:"description" binding:"max=1000"`
 	Status      string `json:"status" binding:"omitempty,oneof=pending on_progress done"`
 }
