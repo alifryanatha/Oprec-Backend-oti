@@ -7,9 +7,11 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 
 	"oprec-backend-oti/models"
 	"oprec-backend-oti/repositories"
+	"oprec-backend-oti/response"
 )
 
 type AuthService struct {
@@ -26,27 +28,33 @@ func NewAuthService(userRepo *repositories.UserRepository, jwtSecret string) *Au
 
 func (s *AuthService) Register(input models.RegisterInput) (*models.User, error) {
 	email := strings.ToLower(strings.TrimSpace(input.Email))
-
-	// Cek apakah email sudah terdaftar
-	if _, err := s.userRepo.FindByEmail(email); err == nil {
-		return nil, errors.New("email sudah terdaftar")
+	name := strings.TrimSpace(input.Name)
+	if name == "" {
+		return nil, response.BadRequest("nama tidak boleh kosong")
 	}
 
-	// Hash password menggunakan bcrypt agar password asli tidak tersimpan di database
+	_, err := s.userRepo.FindByEmail(email)
+	if err == nil {
+		return nil, response.Conflict("email sudah terdaftar")
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, response.Internal(err)
+	}
+
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
 	if err != nil {
-		return nil, err
+		return nil, response.Internal(err)
 	}
 
 	user := &models.User{
-		Name:     strings.TrimSpace(input.Name),
+		Name:     name,
 		Email:    email,
 		Password: string(hashedPassword),
 		Role:     "user",
 	}
 
 	if err := s.userRepo.Create(user); err != nil {
-		return nil, err
+		return nil, response.Internal(err)
 	}
 	return user, nil
 }
@@ -56,15 +64,16 @@ func (s *AuthService) Login(input models.LoginInput) (string, *models.User, erro
 
 	user, err := s.userRepo.FindByEmail(email)
 	if err != nil {
-		return "", nil, errors.New("email atau password salah")
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return "", nil, response.Unauthorized("email atau password salah")
+		}
+		return "", nil, response.Internal(err)
 	}
 
-	// Cocokkan password input dengan hash bcrypt di database
 	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(input.Password)); err != nil {
-		return "", nil, errors.New("email atau password salah")
+		return "", nil, response.Unauthorized("email atau password salah")
 	}
 
-	// Buat token JWT yang berlaku 24 jam
 	claims := jwt.MapClaims{
 		"user_id": user.ID,
 		"email":   user.Email,
@@ -75,16 +84,27 @@ func (s *AuthService) Login(input models.LoginInput) (string, *models.User, erro
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	signedToken, err := token.SignedString([]byte(s.jwtSecret))
 	if err != nil {
-		return "", nil, err
+		return "", nil, response.Internal(err)
 	}
 
 	return signedToken, user, nil
 }
 
 func (s *AuthService) GetProfile(userID uint) (*models.User, error) {
-	return s.userRepo.FindByID(userID)
+	user, err := s.userRepo.FindByID(userID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, response.NotFound("user tidak ditemukan")
+		}
+		return nil, response.Internal(err)
+	}
+	return user, nil
 }
 
 func (s *AuthService) GetAllUsers() ([]models.User, error) {
-	return s.userRepo.FindAll()
+	users, err := s.userRepo.FindAll()
+	if err != nil {
+		return nil, response.Internal(err)
+	}
+	return users, nil
 }

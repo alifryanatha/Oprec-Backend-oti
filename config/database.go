@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -13,7 +14,6 @@ import (
 	"oprec-backend-oti/models"
 )
 
-// ConnectDB membuka koneksi ke database (PostgreSQL atau SQLite) dan menjalankan migrasi tabel.
 func ConnectDB() (*gorm.DB, error) {
 	driver := os.Getenv("DB_DRIVER")
 	dsn := os.Getenv("DATABASE_URL")
@@ -28,40 +28,45 @@ func ConnectDB() (*gorm.DB, error) {
 		db, err = gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	} else {
 		if dsn == "" {
-			return nil, fmt.Errorf("DATABASE_URL belum diatur")
+			return nil, errors.New("DATABASE_URL belum diatur")
 		}
 		db, err = gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	}
 
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("gagal membuka koneksi database: %w", err)
 	}
 
-	// AutoMigrate membuat tabel `users` dan `items` otomatis berdasarkan struct
 	if err := db.AutoMigrate(&models.User{}, &models.Item{}); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("gagal migrasi database: %w", err)
 	}
 
-	seedAdmin(db)
+	if err := seedAdmin(db); err != nil {
+		return nil, fmt.Errorf("gagal menyiapkan akun admin: %w", err)
+	}
+
 	return db, nil
 }
 
-// seedAdmin membuat 1 akun admin awal jika belum ada di database.
-func seedAdmin(db *gorm.DB) {
+func seedAdmin(db *gorm.DB) error {
 	adminEmail := os.Getenv("ADMIN_EMAIL")
 	adminPass := os.Getenv("ADMIN_PASSWORD")
 	if adminEmail == "" || adminPass == "" {
-		return
+		return nil
 	}
 
 	var existing models.User
-	if err := db.Where("email = ?", adminEmail).First(&existing).Error; err == nil {
-		return // Sudah ada
+	err := db.Where("email = ?", adminEmail).First(&existing).Error
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
 	}
 
 	hashed, err := bcrypt.GenerateFromPassword([]byte(adminPass), bcrypt.DefaultCost)
 	if err != nil {
-		return
+		return err
 	}
 
 	admin := models.User{
@@ -70,7 +75,10 @@ func seedAdmin(db *gorm.DB) {
 		Password: string(hashed),
 		Role:     "admin",
 	}
-	if err := db.Create(&admin).Error; err == nil {
-		log.Println("Akun admin berhasil disiapkan:", adminEmail)
+	if err := db.Create(&admin).Error; err != nil {
+		return err
 	}
+
+	log.Println("Akun admin berhasil disiapkan:", adminEmail)
+	return nil
 }

@@ -20,11 +20,9 @@ func (r *ItemRepository) Create(item *models.Item) error {
 	return r.db.Create(item).Error
 }
 
-// FindAll mengambil daftar item. Semua filter memakai parameterized query (?) sehingga anti SQL Injection.
 func (r *ItemRepository) FindAll(userID uint, isAdmin bool, search, status string) ([]models.Item, error) {
 	query := r.db.Model(&models.Item{})
 
-	// User biasa hanya melihat item miliknya sendiri; admin melihat semua item
 	if !isAdmin {
 		query = query.Where("user_id = ?", userID)
 	}
@@ -39,14 +37,15 @@ func (r *ItemRepository) FindAll(userID uint, isAdmin bool, search, status strin
 	}
 
 	var items []models.Item
-	err := query.Order("id desc").Find(&items).Error
-	return items, err
+	if err := query.Order("id desc").Find(&items).Error; err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 func (r *ItemRepository) FindByID(id uint) (*models.Item, error) {
 	var item models.Item
-	err := r.db.First(&item, id).Error
-	if err != nil {
+	if err := r.db.First(&item, id).Error; err != nil {
 		return nil, err
 	}
 	return &item, nil

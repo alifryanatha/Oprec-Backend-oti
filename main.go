@@ -13,42 +13,42 @@ import (
 	"oprec-backend-oti/handlers"
 	"oprec-backend-oti/middleware"
 	"oprec-backend-oti/repositories"
+	"oprec-backend-oti/response"
 	"oprec-backend-oti/services"
 )
 
-// SetupRouter menyusun 3-Layered Architecture (Repository -> Service -> Handler) dan mendaftarkan route.
 func SetupRouter(db *gorm.DB, jwtSecret string) *gin.Engine {
 	r := gin.Default()
-	_ = r.SetTrustedProxies(nil)
+	if err := r.SetTrustedProxies(nil); err != nil {
+		log.Fatalf("Gagal mengatur trusted proxies: %v", err)
+	}
 	r.Use(middleware.CORSMiddleware())
 
-	// 1. Layer Repository (Database)
 	userRepo := repositories.NewUserRepository(db)
 	itemRepo := repositories.NewItemRepository(db)
 
-	// 2. Layer Service (Business Logic)
 	authService := services.NewAuthService(userRepo, jwtSecret)
 	itemService := services.NewItemService(itemRepo)
 
-	// 3. Layer Handler (HTTP Request & Response)
 	authHandler := handlers.NewAuthHandler(authService)
 	itemHandler := handlers.NewItemHandler(itemService)
 
-	// Endpoint Health Check
 	r.GET("/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{
-			"status":  "ok",
-			"message": "server berjalan dengan baik",
+		sqlDB, err := db.DB()
+		if err != nil || sqlDB.Ping() != nil {
+			response.Error(c, response.Internal(err))
+			return
+		}
+		response.Success(c, http.StatusOK, "server berjalan dengan baik", gin.H{
+			"status": "ok",
 		})
 	})
 
 	api := r.Group("/api")
 	{
-		// Public endpoints (Auth)
 		api.POST("/auth/register", authHandler.Register)
 		api.POST("/auth/login", authHandler.Login)
 
-		// Protected endpoints (wajib login / kirim token JWT)
 		protected := api.Group("")
 		protected.Use(middleware.AuthRequired(jwtSecret))
 		{
@@ -60,7 +60,6 @@ func SetupRouter(db *gorm.DB, jwtSecret string) *gin.Engine {
 			protected.PUT("/items/:id", itemHandler.Update)
 			protected.DELETE("/items/:id", itemHandler.Delete)
 
-			// Khusus role admin
 			admin := protected.Group("/admin")
 			admin.Use(middleware.AdminOnly())
 			{
@@ -69,12 +68,17 @@ func SetupRouter(db *gorm.DB, jwtSecret string) *gin.Engine {
 		}
 	}
 
+	r.NoRoute(func(c *gin.Context) {
+		response.Error(c, response.NotFound("endpoint tidak ditemukan"))
+	})
+
 	return r
 }
 
 func main() {
-	// Load file .env jika ada
-	_ = godotenv.Load()
+	if err := godotenv.Load(); err != nil {
+		log.Println("File .env tidak ditemukan, menggunakan environment variable sistem")
+	}
 
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if jwtSecret == "" {
@@ -83,7 +87,7 @@ func main() {
 
 	db, err := config.ConnectDB()
 	if err != nil {
-		log.Fatalf("Gagal konek ke database: %v", err)
+		log.Fatalf("Inisialisasi database gagal: %v", err)
 	}
 
 	port := os.Getenv("PORT")

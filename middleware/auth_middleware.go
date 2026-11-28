@@ -7,19 +7,25 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+
+	"oprec-backend-oti/response"
 )
 
-// AuthRequired mengecek token JWT di header "Authorization: Bearer <token>".
 func AuthRequired(jwtSecret string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "token tidak ditemukan, silakan login dulu"})
+			response.Error(c, response.Unauthorized("token tidak ditemukan, silakan login terlebih dahulu"))
 			c.Abort()
 			return
 		}
 
-		tokenString := strings.TrimPrefix(authHeader, "Bearer ")
+		tokenString := strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+		if tokenString == "" {
+			response.Error(c, response.Unauthorized("token tidak boleh kosong"))
+			c.Abort()
+			return
+		}
 
 		token, err := jwt.Parse(tokenString, func(t *jwt.Token) (interface{}, error) {
 			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
@@ -29,20 +35,24 @@ func AuthRequired(jwtSecret string) gin.HandlerFunc {
 		})
 
 		if err != nil || !token.Valid {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "token tidak valid atau sudah expired"})
+			response.Error(c, response.Unauthorized("token tidak valid atau sudah kedaluwarsa"))
 			c.Abort()
 			return
 		}
 
 		claims, ok := token.Claims.(jwt.MapClaims)
 		if !ok {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "isi token tidak valid"})
+			response.Error(c, response.Unauthorized("isi token tidak valid"))
 			c.Abort()
 			return
 		}
 
-		// Simpan user_id dan role ke context Gin supaya bisa dipakai di Handler
-		userIDFloat, _ := claims["user_id"].(float64)
+		userIDFloat, ok := claims["user_id"].(float64)
+		if !ok || userIDFloat <= 0 {
+			response.Error(c, response.Unauthorized("identitas user pada token tidak valid"))
+			c.Abort()
+			return
+		}
 		role, _ := claims["role"].(string)
 
 		c.Set("user_id", uint(userIDFloat))
@@ -51,12 +61,10 @@ func AuthRequired(jwtSecret string) gin.HandlerFunc {
 	}
 }
 
-// AdminOnly membatasi akses endpoint khusus untuk user dengan role "admin".
 func AdminOnly() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		role := c.GetString("role")
-		if role != "admin" {
-			c.JSON(http.StatusForbidden, gin.H{"error": "akses ditolak, khusus admin"})
+		if c.GetString("role") != "admin" {
+			response.Error(c, response.Forbidden("akses ditolak, khusus admin"))
 			c.Abort()
 			return
 		}
@@ -64,7 +72,6 @@ func AdminOnly() gin.HandlerFunc {
 	}
 }
 
-// CORSMiddleware mengatur header CORS dan security header dasar.
 func CORSMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Access-Control-Allow-Origin", "*")

@@ -40,7 +40,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "const res = pm.response.json();",
-                  "if (res.token) { pm.collectionVariables.set('token', res.token); }"
+                  "const tok = (res.data && res.data.token) ? res.data.token : res.token;",
+                  "if (tok) { pm.collectionVariables.set('token', tok); }"
                 ]
               }
             }
@@ -64,7 +65,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "const res = pm.response.json();",
-                  "if (res.token) { pm.collectionVariables.set('token', res.token); }"
+                  "const tok = (res.data && res.data.token) ? res.data.token : res.token;",
+                  "if (tok) { pm.collectionVariables.set('token', tok); }"
                 ]
               }
             }

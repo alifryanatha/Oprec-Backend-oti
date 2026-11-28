@@ -2,14 +2,13 @@ package services
 
 import (
 	"errors"
+	"strings"
+
+	"gorm.io/gorm"
 
 	"oprec-backend-oti/models"
 	"oprec-backend-oti/repositories"
-)
-
-var (
-	ErrNotFound  = errors.New("item tidak ditemukan")
-	ErrForbidden = errors.New("tidak punya akses ke item milik user lain")
+	"oprec-backend-oti/response"
 )
 
 type ItemService struct {
@@ -21,6 +20,11 @@ func NewItemService(itemRepo *repositories.ItemRepository) *ItemService {
 }
 
 func (s *ItemService) Create(userID uint, input models.CreateItemInput) (*models.Item, error) {
+	title := strings.TrimSpace(input.Title)
+	if title == "" {
+		return nil, response.BadRequest("title tidak boleh kosong")
+	}
+
 	status := input.Status
 	if status == "" {
 		status = "pending"
@@ -28,31 +32,41 @@ func (s *ItemService) Create(userID uint, input models.CreateItemInput) (*models
 
 	item := &models.Item{
 		UserID:      userID,
-		Title:       input.Title,
-		Description: input.Description,
+		Title:       title,
+		Description: strings.TrimSpace(input.Description),
 		Status:      status,
 	}
 
 	if err := s.itemRepo.Create(item); err != nil {
-		return nil, err
+		return nil, response.Internal(err)
 	}
 	return item, nil
 }
 
 func (s *ItemService) GetAll(userID uint, role, search, status string) ([]models.Item, error) {
+	if status != "" && status != "pending" && status != "on_progress" && status != "done" {
+		return nil, response.BadRequest("filter status harus pending, on_progress, atau done")
+	}
+
 	isAdmin := role == "admin"
-	return s.itemRepo.FindAll(userID, isAdmin, search, status)
+	items, err := s.itemRepo.FindAll(userID, isAdmin, search, status)
+	if err != nil {
+		return nil, response.Internal(err)
+	}
+	return items, nil
 }
 
 func (s *ItemService) GetByID(itemID, userID uint, role string) (*models.Item, error) {
 	item, err := s.itemRepo.FindByID(itemID)
 	if err != nil {
-		return nil, ErrNotFound
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, response.NotFound("item tidak ditemukan")
+		}
+		return nil, response.Internal(err)
 	}
 
-	// Authorization: hanya pemilik item atau admin yang boleh melihat
 	if item.UserID != userID && role != "admin" {
-		return nil, ErrForbidden
+		return nil, response.Forbidden("tidak punya akses ke item milik user lain")
 	}
 	return item, nil
 }
@@ -60,26 +74,28 @@ func (s *ItemService) GetByID(itemID, userID uint, role string) (*models.Item, e
 func (s *ItemService) Update(itemID, userID uint, role string, input models.UpdateItemInput) (*models.Item, error) {
 	item, err := s.itemRepo.FindByID(itemID)
 	if err != nil {
-		return nil, ErrNotFound
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, response.NotFound("item tidak ditemukan")
+		}
+		return nil, response.Internal(err)
 	}
 
-	// Authorization: hanya pemilik item atau admin yang boleh mengubah
 	if item.UserID != userID && role != "admin" {
-		return nil, ErrForbidden
+		return nil, response.Forbidden("tidak punya akses ke item milik user lain")
 	}
 
-	if input.Title != "" {
-		item.Title = input.Title
+	if trimmedTitle := strings.TrimSpace(input.Title); trimmedTitle != "" {
+		item.Title = trimmedTitle
 	}
 	if input.Description != "" {
-		item.Description = input.Description
+		item.Description = strings.TrimSpace(input.Description)
 	}
 	if input.Status != "" {
 		item.Status = input.Status
 	}
 
 	if err := s.itemRepo.Update(item); err != nil {
-		return nil, err
+		return nil, response.Internal(err)
 	}
 	return item, nil
 }
@@ -87,13 +103,18 @@ func (s *ItemService) Update(itemID, userID uint, role string, input models.Upda
 func (s *ItemService) Delete(itemID, userID uint, role string) error {
 	item, err := s.itemRepo.FindByID(itemID)
 	if err != nil {
-		return ErrNotFound
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return response.NotFound("item tidak ditemukan")
+		}
+		return response.Internal(err)
 	}
 
-	// Authorization: hanya pemilik item atau admin yang boleh menghapus
 	if item.UserID != userID && role != "admin" {
-		return ErrForbidden
+		return response.Forbidden("tidak punya akses ke item milik user lain")
 	}
 
-	return s.itemRepo.Delete(item)
+	if err := s.itemRepo.Delete(item); err != nil {
+		return response.Internal(err)
+	}
+	return nil
 }
