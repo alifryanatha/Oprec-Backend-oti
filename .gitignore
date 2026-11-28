@@ -1,0 +1,7 @@
+.env
+*.db
+*.db-shm
+*.db-wal
+/server
+/oprec-backend-oti
+.DS_Store

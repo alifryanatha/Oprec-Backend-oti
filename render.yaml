@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: oprec-backend-oti
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DB_DRIVER
+        value: postgres
+      - key: DATABASE_URL
+        fromDatabase:
+          name: oprec-oti-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        value: admin@mail.com
+      - key: ADMIN_PASSWORD
+        value: admin12345
+
+databases:
+  - name: oprec-oti-db
+    plan: free
+    databaseName: oti_db
+    user: oti_user
