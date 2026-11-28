@@ -2,7 +2,7 @@
 
 RESTful API menggunakan **Golang (Gin + GORM + PostgreSQL)** untuk penugasan Open Recruitment Backend 2026.
 
-- **URL Deployment:** `https://<nama-service>.onrender.com` *(update setelah deploy)*
+- **URL Deployment (Live):** [https://oprec-backend-oti-production.up.railway.app](https://oprec-backend-oti-production.up.railway.app) (Health Check: [`/health`](https://oprec-backend-oti-production.up.railway.app/health))
 - **Postman Collection:** [postman_collection.json](./postman_collection.json)
 
 ---
